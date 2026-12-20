@@ -29,11 +29,14 @@ local SHELLS = {
 	nushell = true,
 	pwsh = true,
 	powershell = true,
+	cmd = true,
 }
 
 local WRAPPERS = {
 	env = true,
 	command = true,
+	call = true,
+	["&"] = true,
 	builtin = true,
 	exec = true,
 	nohup = true,
@@ -57,7 +60,12 @@ local WRAPPERS = {
 
 local function normalize(name)
 	name = string.lower(name)
-	return (string.gsub(name, "%.(exe|cmd|bat)$", ""))
+	name = string.gsub(name, "%.exe$", "")
+	name = string.gsub(name, "%.cmd$", "")
+	name = string.gsub(name, "%.bat$", "")
+	name = string.gsub(name, "%.com$", "")
+	name = string.gsub(name, "%.ps1$", "")
+	return name
 end
 
 local function basename(token)
@@ -173,9 +181,10 @@ local function skip_flags(tokens, i, value_flags)
 	return i
 end
 
-local function classify_line(line)
-	local tokens = tokenize(line)
-	local i = 1
+local classify_line
+
+local function classify_tokens(tokens, start)
+	local i = start
 	while i <= #tokens do
 		local token = tokens[i]
 		if is_env_assignment(token) then
@@ -222,11 +231,30 @@ local function classify_line(line)
 					end
 				end
 			elseif SHELLS[name] then
+				local is_cmd = name == "cmd"
+				local is_pwsh = name == "powershell" or name == "pwsh"
 				for j = i + 1, #tokens do
-					local arg = tokens[j]
-					if arg == "-c" or arg == "-lc" or arg == "-ic" then
+					local flag = string.lower(tokens[j])
+					local is_command = flag == "-c" or flag == "-lc" or flag == "-ic" or flag == "-command"
+					if is_cmd and (flag == "/c" or flag == "/k") then
+						is_command = true
+					end
+					if is_command then
 						if tokens[j + 1] then
-							local kind, other = classify_line(tokens[j + 1])
+							local kind, other
+							if is_cmd or is_pwsh then
+								kind, other = classify_tokens(tokens, j + 1)
+								if kind == nil and j + 1 == #tokens then
+									-- The quoted command was one token whose inner
+									-- quoting was removed by the outer tokenizer.
+									local nested_kind, nested_other = classify_line(tokens[j + 1])
+									if nested_kind ~= nil then
+										kind, other = nested_kind, nested_other
+									end
+								end
+							else
+								kind, other = classify_line(tokens[j + 1])
+							end
 							if kind then
 								return kind, false
 							end
@@ -249,6 +277,10 @@ local function classify_line(line)
 		end
 	end
 	return nil, false
+end
+
+classify_line = function(line)
+	return classify_tokens(tokenize(line), 1)
 end
 
 --- Classify a command line as "omp", "claude" or "codex", or nil.

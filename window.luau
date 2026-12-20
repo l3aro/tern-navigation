@@ -1,7 +1,7 @@
 --!strict
--- Window half of host-stats: counts omp, Claude and Codex agents across every
--- session this window shows, local and remote, follows their live state, and
--- offers the Go to pane modal.
+-- Window half of tern-navigation: counts omp, Claude and Codex agents across
+-- every session this window shows, local and remote, follows their live state,
+-- offers the Agents widget, and the Go to pane navigation modal.
 local agents = require("./lib/agents")
 local goto_mod = require("./lib/goto")
 
@@ -124,10 +124,6 @@ local function refresh(cx: any)
 	goto_update(cx)
 end
 
-local function plural(n: number): string
-	return if n == 1 then "agent" else "agents"
-end
-
 local function widget_icon(c: Counts): string
 	local kinds = 0
 	local icon = "sparkle"
@@ -151,16 +147,26 @@ local function build_agents_view(): any?
 		return nil
 	end
 	local c = counts
-	local text = string.format(
-		"%d blocked · %d working · %d idle · %d done",
-		c.blocked,
-		c.working,
-		c.idle,
-		c.done
-	)
-	if c.unknown > 0 then
-		text ..= " · " .. tostring(c.unknown) .. " unknown"
+	local parts: { string } = {}
+	if c.blocked > 0 then
+		table.insert(parts, string.format("%d blocked", c.blocked))
 	end
+	if c.working > 0 then
+		table.insert(parts, string.format("%d working", c.working))
+	end
+	if c.idle > 0 then
+		table.insert(parts, string.format("%d idle", c.idle))
+	end
+	if c.done > 0 then
+		table.insert(parts, string.format("%d done", c.done))
+	end
+	if c.unknown > 0 then
+		table.insert(parts, string.format("%d unknown", c.unknown))
+	end
+	if #parts == 0 then
+		return nil
+	end
+	local text = table.concat(parts, " · ")
 	local tone: string? = nil
 	if c.blocked > 0 then
 		tone = "warn"
@@ -169,70 +175,18 @@ local function build_agents_view(): any?
 	elseif c.done > 0 then
 		tone = "ok"
 	end
-	local rows: { any } = {}
-	if c.omp > 0 then
-		table.insert(rows, {
-			id = "summary-omp",
-			text = string.format("OMP · %d %s", c.omp, plural(c.omp)),
-		})
-	end
-	if c.claude > 0 then
-		table.insert(rows, {
-			id = "summary-claude",
-			text = string.format("Claude · %d %s", c.claude, plural(c.claude)),
-		})
-	end
-	if c.codex > 0 then
-		table.insert(rows, {
-			id = "summary-codex",
-			text = string.format("Codex · %d %s", c.codex, plural(c.codex)),
-		})
-	end
-	table.insert(rows, { heading = true, text = "Status" })
-	table.insert(rows, {
-		id = "blocked",
-		label = "Blocked",
-		text = tostring(c.blocked),
-		tone = if c.blocked > 0 then "warn" else "muted",
-	})
-	table.insert(rows, {
-		id = "working",
-		label = "Working",
-		text = tostring(c.working),
-		tone = if c.working > 0 then "accent" else "muted",
-	})
-	table.insert(rows, {
-		id = "idle",
-		label = "Idle",
-		text = tostring(c.idle),
-		tone = if c.idle > 0 then nil else "muted",
-	})
-	table.insert(rows, {
-		id = "done",
-		label = "Done",
-		text = tostring(c.done),
-		tone = if c.done > 0 then "ok" else "muted",
-	})
-	if c.unknown > 0 then
-		table.insert(rows, {
-			id = "unknown",
-			label = "Unknown",
-			text = tostring(c.unknown),
-			tone = "warn",
-		})
-	end
 	return {
 		text = text,
 		icon = widget_icon(c),
 		tone = tone,
-		title = "Agents · " .. text,
-		card = rows,
+		title = "",
+		command = "plugin.tern-navigation.goto",
 	}
 end
 
 tern.chrome.widget("agents", {
 	name = "Agents",
-	description = "Blocked, working, idle and done counts of omp, Claude and Codex agents across Tern sessions",
+	description = "Blocked, working, idle and done counts of omp, Claude and Codex agents across Tern sessions; click for Go to pane",
 	icon = "sparkle",
 	styles = { "text" },
 	render = function()

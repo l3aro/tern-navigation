@@ -459,7 +459,7 @@ local function draw(root: any, data: any)
 	end
 	kit.el(foot, "keys", "div", {
 		class = "goto-keys",
-		text = "↑↓/j/k rows · ←→/h/l session · / search · a/b/w/i/d filter · enter open · esc close",
+		text = "↑↓/j/k rows · ←→/h/l session · / search · enter open · esc close",
 	})
 end
 

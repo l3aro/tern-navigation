@@ -1,0 +1,13 @@
+#widgetbar .wg[data-widget='tern-navigation/agents'] .wg-v {
+	font-variant-numeric: tabular-nums;
+}
+
+/* Keep the agent counts at the right end of the widget bar. */
+#widgetbar .wg[data-widget='tern-navigation/agents'] {
+	margin-left: auto;
+}
+
+/* The widget only runs Go to pane on click; hide its hover card. */
+.wgc[data-widget='tern-navigation/agents'] {
+	display: none;
+}
