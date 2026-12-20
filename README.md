@@ -19,7 +19,8 @@ thinkpad · CPU 4% · GPU 28% · iGPU 9% · RAM 23% · Disk 26%
 - **Agents** is a second widget: blocked, working, idle and done counts across
   omp, Claude and Codex agents in the window's sessions, local and remote,
   kept at the right edge of the widget bar. It updates from Tern's agent
-  events. Hover it for per-agent totals and the full status breakdown.
+  events. Hover it for totals of the agent kinds present and the full status
+  breakdown.
 
 ## Install
 

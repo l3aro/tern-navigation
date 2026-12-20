@@ -127,48 +127,50 @@ local function build_agents_view(): any?
 	elseif c.done > 0 then
 		tone = "ok"
 	end
-	local rows: { any } = {
-		{
+	local rows: { any } = {}
+	if c.omp > 0 then
+		table.insert(rows, {
 			id = "summary-omp",
 			text = string.format("OMP · %d %s", c.omp, plural(c.omp)),
-			tone = if c.omp > 0 then nil else "muted",
-		},
-		{
+		})
+	end
+	if c.claude > 0 then
+		table.insert(rows, {
 			id = "summary-claude",
 			text = string.format("Claude · %d %s", c.claude, plural(c.claude)),
-			tone = if c.claude > 0 then nil else "muted",
-		},
-		{
+		})
+	end
+	if c.codex > 0 then
+		table.insert(rows, {
 			id = "summary-codex",
 			text = string.format("Codex · %d %s", c.codex, plural(c.codex)),
-			tone = if c.codex > 0 then nil else "muted",
-		},
-		{ heading = true, text = "Status" },
-		{
-			id = "blocked",
-			label = "Blocked",
-			text = tostring(c.blocked),
-			tone = if c.blocked > 0 then "warn" else "muted",
-		},
-		{
-			id = "working",
-			label = "Working",
-			text = tostring(c.working),
-			tone = if c.working > 0 then "accent" else "muted",
-		},
-		{
-			id = "idle",
-			label = "Idle",
-			text = tostring(c.idle),
-			tone = if c.idle > 0 then nil else "muted",
-		},
-		{
-			id = "done",
-			label = "Done",
-			text = tostring(c.done),
-			tone = if c.done > 0 then "ok" else "muted",
-		},
-	}
+		})
+	end
+	table.insert(rows, { heading = true, text = "Status" })
+	table.insert(rows, {
+		id = "blocked",
+		label = "Blocked",
+		text = tostring(c.blocked),
+		tone = if c.blocked > 0 then "warn" else "muted",
+	})
+	table.insert(rows, {
+		id = "working",
+		label = "Working",
+		text = tostring(c.working),
+		tone = if c.working > 0 then "accent" else "muted",
+	})
+	table.insert(rows, {
+		id = "idle",
+		label = "Idle",
+		text = tostring(c.idle),
+		tone = if c.idle > 0 then nil else "muted",
+	})
+	table.insert(rows, {
+		id = "done",
+		label = "Done",
+		text = tostring(c.done),
+		tone = if c.done > 0 then "ok" else "muted",
+	})
 	if c.unknown > 0 then
 		table.insert(rows, {
 			id = "unknown",
