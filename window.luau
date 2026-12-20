@@ -1,6 +1,7 @@
 --!strict
--- Window half of host-stats: counts omp agents across every session this
--- window shows, local and remote, and follows their live state.
+-- Window half of host-stats: counts omp, Claude and Codex agents across every
+-- session this window shows, local and remote, and follows their live state.
+local agents = require("./lib/agents")
 
 type Counts = {
 	blocked: number,
@@ -9,65 +10,18 @@ type Counts = {
 	done: number,
 	unknown: number,
 	total: number,
+	omp: number,
+	claude: number,
+	codex: number,
 }
 
 local function zero_counts(): Counts
-	return { blocked = 0, working = 0, idle = 0, done = 0, unknown = 0, total = 0 }
+	return { blocked = 0, working = 0, idle = 0, done = 0, unknown = 0, total = 0, omp = 0, claude = 0, codex = 0 }
 end
 
 local counts = zero_counts()
 local have_counts = false
 local done_panes: { [number]: boolean } = {}
-
-local OTHER_AGENTS = {
-	claude = true,
-	codex = true,
-	copilot = true,
-	gemini = true,
-	["cursor-agent"] = true,
-	opencode = true,
-	aider = true,
-	amp = true,
-	goose = true,
-	agy = true,
-	hermes = true,
-}
-
-local function first_name(line: string): string
-	local first = string.match(line, "^%s*(%S+)") or ""
-	return string.match(first, "([^/\\]+)$") or first
-end
-
-local function is_omp(agent: any): boolean
-	if type(agent) ~= "table" then
-		return false
-	end
-	for _, field in ipairs({ "program", "command", "agent_command" }) do
-		local value = agent[field]
-		if type(value) == "string" then
-			local name = first_name(value)
-			if name == "omp" then
-				return true
-			end
-			if OTHER_AGENTS[name] then
-				return false
-			end
-		end
-	end
-	if type(agent.running) == "table" and type(agent.running.line) == "string" then
-		local name = first_name(agent.running.line)
-		if name == "omp" then
-			return true
-		end
-		if OTHER_AGENTS[name] then
-			return false
-		end
-	end
-	-- Tern's native omp agent blocks run through the login shell, so their
-	-- pane program is `bash`; model/last_message identify them as agents.
-	return agent.kind == "agent"
-		and (type(agent.model) == "string" or type(agent.last_message) == "string")
-end
 
 local function same_counts(a: Counts, b: Counts): boolean
 	return a.blocked == b.blocked
@@ -76,32 +30,43 @@ local function same_counts(a: Counts, b: Counts): boolean
 		and a.done == b.done
 		and a.unknown == b.unknown
 		and a.total == b.total
+		and a.omp == b.omp
+		and a.claude == b.claude
+		and a.codex == b.codex
+end
+
+local function default_agent_kind(cx: any): any
+	local ok, command = pcall(function()
+		return cx.settings:get("agents.agent_command")
+	end)
+	if ok and type(command) == "string" and command ~= "" then
+		local kind = agents.classify_command(command)
+		return kind or false
+	end
+	return "omp"
 end
 
 local function refresh(cx: any)
-	local agents = cx.agents:list()
+	local list = cx.agents:list()
+	local default_kind = default_agent_kind(cx)
 	local next_counts = zero_counts()
 	local present: { [number]: boolean } = {}
-	for _, agent in agents do
-		if is_omp(agent) then
+	for _, agent in list do
+		local kind = agents.classify(agent, default_kind)
+		if kind ~= nil then
 			local pane = agent.pane
 			present[pane] = true
-			local state = agent.state
-			local status: string? = nil
-			if agent.alive == false or state == "exited" then
-				status = nil
-			elseif state == "waiting_input" then
-				status = "blocked"
-			elseif state == "working" then
-				status = "working"
-			elseif state == "idle" then
-				status = if done_panes[pane] then "done" else "idle"
-			else
-				status = "unknown"
-			end
+			local status = agents.status(agent, done_panes[pane] == true)
 			if status ~= nil then
 				next_counts[status] += 1
 				next_counts.total += 1
+				if kind == "omp" then
+					next_counts.omp += 1
+				elseif kind == "claude" then
+					next_counts.claude += 1
+				elseif kind == "codex" then
+					next_counts.codex += 1
+				end
 			end
 		end
 	end
@@ -115,6 +80,28 @@ local function refresh(cx: any)
 		have_counts = true
 		tern.chrome.refresh()
 	end
+end
+
+local function plural(n: number): string
+	return if n == 1 then "agent" else "agents"
+end
+
+local function widget_icon(c: Counts): string
+	local kinds = 0
+	local icon = "sparkle"
+	if c.omp > 0 then
+		kinds += 1
+		icon = "app-omp"
+	end
+	if c.claude > 0 then
+		kinds += 1
+		icon = "app-claude"
+	end
+	if c.codex > 0 then
+		kinds += 1
+		icon = "app-codex"
+	end
+	return if kinds == 1 then icon else "sparkle"
 end
 
 local function build_agents_view(): any?
@@ -142,8 +129,19 @@ local function build_agents_view(): any?
 	end
 	local rows: { any } = {
 		{
-			id = "summary",
-			text = string.format("OMP · %d %s", c.total, if c.total == 1 then "agent" else "agents"),
+			id = "summary-omp",
+			text = string.format("OMP · %d %s", c.omp, plural(c.omp)),
+			tone = if c.omp > 0 then nil else "muted",
+		},
+		{
+			id = "summary-claude",
+			text = string.format("Claude · %d %s", c.claude, plural(c.claude)),
+			tone = if c.claude > 0 then nil else "muted",
+		},
+		{
+			id = "summary-codex",
+			text = string.format("Codex · %d %s", c.codex, plural(c.codex)),
+			tone = if c.codex > 0 then nil else "muted",
 		},
 		{ heading = true, text = "Status" },
 		{
@@ -181,17 +179,17 @@ local function build_agents_view(): any?
 	end
 	return {
 		text = text,
-		icon = "app-omp",
+		icon = widget_icon(c),
 		tone = tone,
-		title = "OMP agents · " .. text,
+		title = "Agents · " .. text,
 		card = rows,
 	}
 end
 
 tern.chrome.widget("agents", {
 	name = "Agents",
-	description = "OMP agent status counts across Tern sessions",
-	icon = "app-omp",
+	description = "Blocked, working, idle and done counts of omp, Claude and Codex agents across Tern sessions",
+	icon = "sparkle",
 	styles = { "text" },
 	render = function()
 		return build_agents_view()

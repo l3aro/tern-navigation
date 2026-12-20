@@ -16,10 +16,10 @@ thinkpad · CPU 4% · GPU 28% · iGPU 9% · RAM 23% · Disk 26%
 - Host stats follows Tern's host of the focused pane, so a remote session
   shows the remote machine's numbers instead of the local one.
 - Amber at 80% and red at 95% when any metric reaches it.
-- **Agents** is a second widget: blocked, working, idle and done counts of
-  every omp agent in the window's sessions, local and remote, kept at the
-  right edge of the widget bar. It updates from Tern's agent events. Hover it
-  for the full breakdown.
+- **Agents** is a second widget: blocked, working, idle and done counts across
+  omp, Claude and Codex agents in the window's sessions, local and remote,
+  kept at the right edge of the widget bar. It updates from Tern's agent
+  events. Hover it for per-agent totals and the full status breakdown.
 
 ## Install
 
@@ -91,7 +91,7 @@ Hosts so the remote machine has its own session host.
 | iGPU | `iGPU 9%` | utilization + model | Intel `i915`/`xe` DRM client counters in `/proc/*/fdinfo` | 5 s |
 | RAM | `RAM 23%` | used / total + meter | `/proc/meminfo` (`MemTotal`, `MemAvailable`) | 2 s |
 | Disk | `Disk 26%` | used / total + meter | `df -Pk /` (root filesystem) | 30 s |
-| Agents | `0 blocked · 0 working · 1 idle · 0 done` | total and per-status counts | Tern `cx.agents:list()`, omp agent blocks and `omp` shells | live events |
+| Agents | `0 blocked · 0 working · 1 idle · 0 done` | per-agent totals and per-status counts | Tern `cx.agents:list()`, omp/Claude/Codex agent blocks and shells running them | live events |
 
 GPU behavior:
 
@@ -119,8 +119,8 @@ GPU behavior:
   The first iGPU reading appears after one 5 s sampling interval.
 - Disk usage is for `/` only.
 - Refresh intervals and the disk path are currently fixed in `host.luau`.
-- **Agents** covers Tern's native omp agent blocks and shells running `omp`;
-  other agent programs are ignored.
+- **Agents** covers omp, Claude and Codex: Tern agent blocks (including ACP
+  chats) and shells running them. Other agent programs are ignored.
 - Tern's `waiting_input` state is counted as **Blocked**, `working` as
   **Working**, and `idle` as **Idle**. `agent_finished` with result `done`
   counts as **Done** until the pane is focused or the agent starts working
