@@ -1,7 +1,9 @@
 --!strict
 -- Window half of host-stats: counts omp, Claude and Codex agents across every
--- session this window shows, local and remote, and follows their live state.
+-- session this window shows, local and remote, follows their live state, and
+-- offers the Go to pane modal.
 local agents = require("./lib/agents")
+local goto_mod = require("./lib/goto")
 
 type Counts = {
 	blocked: number,
@@ -22,6 +24,8 @@ end
 local counts = zero_counts()
 local have_counts = false
 local done_panes: { [number]: boolean } = {}
+local goto_open = false
+local goto_index: { [string]: any }? = nil
 
 local function same_counts(a: Counts, b: Counts): boolean
 	return a.blocked == b.blocked
@@ -44,6 +48,43 @@ local function default_agent_kind(cx: any): any
 		return kind or false
 	end
 	return "omp"
+end
+
+local function build_goto(cx: any): any
+	local default_kind = default_agent_kind(cx)
+	local agent_info: { [number]: { kind: string, status: string } } = {}
+	for _, agent in cx.agents:list() do
+		local kind = agents.classify(agent, default_kind)
+		if kind ~= nil then
+			local status = agents.status(agent, done_panes[agent.pane] == true)
+			if status == "blocked" or status == "working" or status == "idle" or status == "done" then
+				agent_info[agent.pane] = { kind = kind, status = status }
+			end
+		end
+	end
+	local hosts: { [number]: any } = {}
+	for _, host in cx.hosts:list() do
+		hosts[host.id] = host
+	end
+	local current = cx.sessions:current()
+	return goto_mod.build({
+		sessions = cx.sessions:list(),
+		tabs = cx.session:tabs(),
+		panes = cx.session:panes(),
+		hosts = hosts,
+		agents = agent_info,
+		current_session = if current then current.id else nil,
+		focused = cx.session:focused(),
+	})
+end
+
+local function goto_update(cx: any)
+	if not goto_open then
+		return
+	end
+	local built = build_goto(cx)
+	goto_index = built.index
+	tern.ui.update("goto", built.model)
 end
 
 local function refresh(cx: any)
@@ -80,6 +121,7 @@ local function refresh(cx: any)
 		have_counts = true
 		tern.chrome.refresh()
 	end
+	goto_update(cx)
 end
 
 local function plural(n: number): string
@@ -217,9 +259,15 @@ end)
 tern.on("focus", function(ev, cx)
 	if done_panes[ev.pane] then
 		done_panes[ev.pane] = nil
-		refresh(cx)
 	end
+	refresh(cx)
 end)
+
+for _, name in ipairs({ "pane_created", "tab_created", "tab_closed", "cwd", "title" }) do
+	tern.on(name, function(_ev, cx)
+		goto_update(cx)
+	end)
+end
 
 tern.on("pane_closed", function(ev, cx)
 	done_panes[ev.pane] = nil
@@ -233,3 +281,71 @@ end)
 tern.timer(0, function(cx)
 	refresh(cx)
 end)
+
+local function activate_target(cx: any, target: any)
+	if target.session ~= nil then
+		local current = cx.sessions:current()
+		if current == nil or current.id ~= target.session then
+			cx.sessions:switch(target.session)
+		end
+	end
+	if target.parked then
+		local ok = cx.layout:unpark(target.pane)
+		if ok then
+			cx.layout:focus(target.pane)
+		end
+	else
+		cx.layout:focus(target.pane)
+	end
+	done_panes[target.pane] = nil
+end
+
+local function close_goto()
+	if not goto_open then
+		return
+	end
+	goto_open = false
+	goto_index = nil
+	tern.ui.unmount("goto")
+end
+
+tern.command({
+	id = "goto",
+	title = "Go to pane…",
+	icon = "list",
+	keys = { "alt+g" },
+	run = function(cx: any)
+		if goto_open then
+			close_goto()
+			return
+		end
+		local built = build_goto(cx)
+		goto_index = built.index
+		tern.ui.mount("goto", {
+			ui = "goto",
+			slot = "overlay.modal",
+			model = built.model,
+			event = function(ev: any, ecx: any)
+				if ev.ev == "open" then
+					local target = goto_index and goto_index[ev.value] or nil
+					goto_open = false
+					goto_index = nil
+					tern.ui.unmount("goto")
+					if target then
+						activate_target(ecx, target)
+					end
+				elseif ev.ev == "close" then
+					close_goto()
+				end
+			end,
+			closed = function(reason: any, error: any)
+				goto_open = false
+				goto_index = nil
+				if reason == "failed" then
+					tern.log.warn("goto modal failed", error or "")
+				end
+			end,
+		})
+		goto_open = true
+	end,
+})

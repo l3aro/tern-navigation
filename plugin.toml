@@ -2,8 +2,12 @@ schema = 1
 id = "host-stats"
 name = "Host Stats"
 version = "0.1.0"
-description = "CPU, GPU, RAM and disk usage of the machine a session runs on, and OMP agent status counts across sessions."
+description = "CPU, GPU, RAM and disk usage of the machine a session runs on, OMP agent status counts across sessions, and a Go to pane modal."
 icon = "gauge"
 host = "host.luau"
 window = "window.luau"
 styles = ["stats.css"]
+
+[ui.goto]
+entry = "goto.luau"
+styles = ["goto.css"]

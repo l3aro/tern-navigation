@@ -1,8 +1,8 @@
 # host-stats
 
-A small [Tern](https://stencil.so/tern) widget that shows the CPU, GPU, RAM and
-disk usage of the machine a session is running on, plus a counter for omp
-agent statuses across every Tern session the window shows.
+A small [Tern](https://stencil.so/tern) plugin that shows the CPU, GPU, RAM
+and disk usage of the machine a session is running on, counts agent statuses
+across every Tern session the window shows, and adds a Go to pane modal.
 
 ```
 thinkpad · CPU 4% · GPU 28% · iGPU 9% · RAM 23% · Disk 26%
@@ -21,6 +21,12 @@ thinkpad · CPU 4% · GPU 28% · iGPU 9% · RAM 23% · Disk 26%
   kept at the right edge of the widget bar. It updates from Tern's agent
   events. Hover it for totals of the agent kinds present and the full status
   breakdown.
+- **Go to pane…** (`Alt+G`, or the command palette) opens a modal listing
+  every pane in all sessions, local and remote, grouped by session with the
+  pane's tab and agent status. `/` searches titles, sessions, tabs and
+  directories; `a`/`b`/`w`/`i`/`d` filter by all, blocked, working, idle or
+  done; `↑↓`/`j`/`k` move, `←→`/`h`/`l` jump between sessions; `Enter` focuses
+  the pane (switching session and unparking it); `Esc` closes.
 
 ## Install
 
@@ -54,6 +60,20 @@ tern plugin link ~/Projects/l3aro/tern-stats
 tern plugin list                  # should show host-stats ... window ready
 tern plugin reload host-stats
 ```
+
+## Go to pane
+
+The **Go to pane…** modal (`window.luau`, `goto.luau` and `goto.css`) reads
+`cx.sessions:list()`, `cx.session:tabs()`, `cx.session:panes()`,
+`cx.hosts:list()` and `cx.agents:list()`, so it lists panes on every attached
+host. Agent status uses the same classification as **Agents**; non-agent
+panes show their program, `shell` or block kind and are listed under **All**.
+
+While it is open, agent, pane, tab, title and directory events refresh the
+list without losing the search query, filter or selection. **Enter** switches
+to the pane's session when needed, unparks a parked pane and focuses it. Like
+**Agents**, the modal runs in the window half, so it is available in every
+window that loads the plugin.
 
 ## Remote hosts
 
@@ -122,6 +142,10 @@ GPU behavior:
 - Refresh intervals and the disk path are currently fixed in `host.luau`.
 - **Agents** covers omp, Claude and Codex: Tern agent blocks (including ACP
   chats) and shells running them. Other agent programs are ignored.
+- **Go to pane** uses the same agent classification for its status column
+  and `b`/`w`/`i`/`d` filters; panes without one of those agents appear under
+  **All** (`a`). It also requires the window half (install or link the plugin
+  on the machine showing the window).
 - Tern's `waiting_input` state is counted as **Blocked**, `working` as
   **Working**, and `idle` as **Idle**. `agent_finished` with result `done`
   counts as **Done** until the pane is focused or the agent starts working
