@@ -19,12 +19,54 @@ local counts = zero_counts()
 local have_counts = false
 local done_panes: { [number]: boolean } = {}
 
+local OTHER_AGENTS = {
+	claude = true,
+	codex = true,
+	copilot = true,
+	gemini = true,
+	["cursor-agent"] = true,
+	opencode = true,
+	aider = true,
+	amp = true,
+	goose = true,
+	agy = true,
+	hermes = true,
+}
+
+local function first_name(line: string): string
+	local first = string.match(line, "^%s*(%S+)") or ""
+	return string.match(first, "([^/\\]+)$") or first
+end
+
 local function is_omp(agent: any): boolean
-	if type(agent) ~= "table" or type(agent.program) ~= "string" then
+	if type(agent) ~= "table" then
 		return false
 	end
-	local name = string.match(agent.program, "([^/]+)$") or agent.program
-	return name == "omp"
+	for _, field in ipairs({ "program", "command", "agent_command" }) do
+		local value = agent[field]
+		if type(value) == "string" then
+			local name = first_name(value)
+			if name == "omp" then
+				return true
+			end
+			if OTHER_AGENTS[name] then
+				return false
+			end
+		end
+	end
+	if type(agent.running) == "table" and type(agent.running.line) == "string" then
+		local name = first_name(agent.running.line)
+		if name == "omp" then
+			return true
+		end
+		if OTHER_AGENTS[name] then
+			return false
+		end
+	end
+	-- Tern's native omp agent blocks run through the login shell, so their
+	-- pane program is `bash`; model/last_message identify them as agents.
+	return agent.kind == "agent"
+		and (type(agent.model) == "string" or type(agent.last_message) == "string")
 end
 
 local function same_counts(a: Counts, b: Counts): boolean
