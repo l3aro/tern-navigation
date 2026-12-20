@@ -23,9 +23,9 @@ discrete one and `iGPU` for Intel.
 Install it on **every** machine whose sessions you want stats for:
 
 ```sh
+tern plugin install github.com/l3aro/tern-stats
+# or from a local checkout:
 tern plugin install /path/to/tern-stats
-# or, once published:
-tern plugin install github.com/OWNER/tern-stats
 ```
 
 For development, link the checkout so edits reload on save:
