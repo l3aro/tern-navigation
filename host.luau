@@ -432,7 +432,7 @@ local function build_view(): any?
 	local metrics = "CPU " .. parse.percent(cpu)
 		.. " · " .. gpu_metric
 		.. " · RAM " .. parse.percent(ram_pct)
-		.. " · DISK " .. parse.percent(disk_pct)
+		.. " · Disk " .. parse.percent(disk_pct)
 	local text = metrics
 	if host ~= "" and host ~= "host" then
 		text = parse.clip(host, 20) .. " · " .. metrics

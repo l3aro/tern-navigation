@@ -4,7 +4,7 @@ A small [Tern](https://stencil.so/tern) widget that shows the CPU, GPU, RAM and
 disk usage of the machine a session is running on.
 
 ```
-thinkpad · CPU 4% · GPU 28% · iGPU 9% · RAM 23% · DISK 26%
+thinkpad · CPU 4% · GPU 28% · iGPU 9% · RAM 23% · Disk 26%
 ```
 
 - Hostname prefix (clipped to 20 characters) so local and remote sessions are
@@ -72,7 +72,7 @@ Hosts so the remote machine has its own session host.
 | GPU | `GPU 28%` | model, utilization, VRAM, temperature | `nvidia-smi` (NVIDIA), else `gpu_busy_percent` + VRAM sysfs (AMD amdgpu) | 5 s |
 | iGPU | `iGPU 9%` | utilization + model | Intel `i915`/`xe` DRM client counters in `/proc/*/fdinfo` | 5 s |
 | RAM | `RAM 23%` | used / total + meter | `/proc/meminfo` (`MemTotal`, `MemAvailable`) | 2 s |
-| Disk | `DISK 26%` | used / total + meter | `df -Pk /` (root filesystem) | 30 s |
+| Disk | `Disk 26%` | used / total + meter | `df -Pk /` (root filesystem) | 30 s |
 
 GPU behavior:
 
