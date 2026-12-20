@@ -1,3 +1,59 @@
-#widgetbar .wg[data-widget='host-stats/stats'] .wg-v {
+#widgetbar .wg[data-widget='host-stats/stats'] .wg-v,
+#widgetbar .wg[data-widget='host-stats/agents'] .wg-v {
 	font-variant-numeric: tabular-nums;
+}
+
+/* Keep the agent counts at the right end of the widget bar. */
+#widgetbar .wg[data-widget='host-stats/agents'] {
+	margin-left: auto;
+}
+
+/* The card header is just "Agents"; the omp mark labels the summary row. */
+.wgc[data-widget='host-stats/agents'] .wgc-head .wgc-ico {
+	display: none;
+}
+
+.wgc[data-widget='host-stats/agents'] .wgc-plugin-row[data-id='summary'] .wgc-plugin-v::before {
+	content: '';
+	display: inline-block;
+	width: 13px;
+	height: 13px;
+	margin-right: 5px;
+	vertical-align: -2px;
+	background-color: currentColor;
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1.45 2.55h13.1v2.18h-3.28v8.72H9.09V4.73H6.91v4.36H4.73V4.73H1.45z'/%3E%3Crect x='4.73' y='9.09' width='2.18' height='2.18' opacity='.5'/%3E%3C/svg%3E");
+	mask-repeat: no-repeat;
+	mask-position: center;
+	mask-size: contain;
+}
+
+/* Status rows get a semantic dot; zero counts stay dim. */
+.wgc[data-widget='host-stats/agents'] .wgc-plugin-row[data-id='blocked'] .wgc-k::before,
+.wgc[data-widget='host-stats/agents'] .wgc-plugin-row[data-id='working'] .wgc-k::before,
+.wgc[data-widget='host-stats/agents'] .wgc-plugin-row[data-id='idle'] .wgc-k::before,
+.wgc[data-widget='host-stats/agents'] .wgc-plugin-row[data-id='done'] .wgc-k::before {
+	content: '';
+	display: inline-block;
+	width: 7px;
+	height: 7px;
+	margin-right: 7px;
+	border-radius: 50%;
+	vertical-align: 1px;
+	background: var(--t3);
+}
+
+.wgc[data-widget='host-stats/agents'] .wgc-plugin-row[data-id='blocked'] .wgc-k::before {
+	background: var(--warn);
+}
+
+.wgc[data-widget='host-stats/agents'] .wgc-plugin-row[data-id='working'] .wgc-k::before {
+	background: var(--accent);
+}
+
+.wgc[data-widget='host-stats/agents'] .wgc-plugin-row[data-id='done'] .wgc-k::before {
+	background: var(--ok);
+}
+
+.wgc[data-widget='host-stats/agents'] .wgc-plugin-row[data-tone='muted'] .wgc-k::before {
+	opacity: 0.4;
 }

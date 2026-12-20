@@ -1,19 +1,25 @@
 # host-stats
 
 A small [Tern](https://stencil.so/tern) widget that shows the CPU, GPU, RAM and
-disk usage of the machine a session is running on.
+disk usage of the machine a session is running on, plus a counter for omp
+agent statuses across every Tern session the window shows.
 
 ```
 thinkpad · CPU 4% · GPU 28% · iGPU 9% · RAM 23% · Disk 26%
+                                        0 blocked · 0 working · 1 idle · 0 done
 ```
 
 - Hostname prefix (clipped to 20 characters) so local and remote sessions are
   easy to tell apart.
 - One line in the widget bar; hover it for a card with per-metric meters and
   details (GPU model, VRAM, temperature, RAM and disk totals).
-- Host-half plugin only: it follows Tern's host of the focused pane, so a
-  remote session shows the remote machine's numbers instead of the local one.
+- Host stats follows Tern's host of the focused pane, so a remote session
+  shows the remote machine's numbers instead of the local one.
 - Amber at 80% and red at 95% when any metric reaches it.
+- **Agents** is a second widget: blocked, working, idle and done counts of
+  every omp agent in the window's sessions, local and remote, kept at the
+  right edge of the widget bar. It updates from Tern's agent events. Hover it
+  for the full breakdown.
 
 ## Install
 
@@ -30,30 +36,42 @@ For a local checkout:
 tern plugin install /path/to/tern-stats
 ```
 
-After installing, place the widget from the palette: **Edit widgets… → Host
-stats** (also available in Settings › Appearance). A plugin only offers a
-widget; Tern keeps the bar's placement.
+After installing, place the widgets from the palette: **Edit widgets… → Host
+stats** and **Agents** (also available in Settings › Appearance). A plugin
+only offers widgets; Tern keeps the bar's placement. Put **Host stats** first
+and **Agents** last to get them at the left and right ends of the bar.
+
+The widget has two halves: `host.luau` measures the machine the panes run on,
+and `window.luau` counts agents across the window's sessions. A remote window
+loads its window half from the machine showing the window; install or link
+the plugin there too for **Agents** to appear.
 
 For plugin development, link the checkout instead so edits reload on save:
 
 ```sh
 tern plugin link ~/Projects/l3aro/tern-stats
-tern plugin list                  # should show host-stats ready
+tern plugin list                  # should show host-stats ... window ready
 tern plugin reload host-stats
 ```
 
 ## Remote hosts
 
-The plugin is a host-half plugin (`host.luau`). Each machine's Tern session
+**Host stats** runs as a host half (`host.luau`). Each machine's Tern session
 daemon samples its own `/proc`, `/sys`, `nvidia-smi` and DRM fdinfo, then
 offers the widget to every window attached to that host. When a host offers a
 widget, a window shows the version from the host of its focused pane, so
 switching to a session on another host switches the numbers.
 
-Install the plugin on **every** machine whose sessions you want stats for:
+**Agents** runs as a window half (`window.luau`) on the machine showing the
+window. It reads `cx.agents:list()` across the window's sessions, local and
+remote, and follows `agent_state`, `agent_finished` and focus events, so the
+counts cover the whole Tern window and stay current.
 
-- on the local machine, for local sessions;
-- on each remote host, in a Tern pane on that host, so its daemon loads it.
+Install the plugin:
+
+- on the machine showing the window, so its window half provides **Agents**;
+- on every machine whose sessions you want **Host stats** for: the local
+  machine, and each remote host (in a Tern pane there, so its daemon loads it).
 
 The remote daemon loads plugins from that machine's plugins folder, not the
 local window's. If a host you switch to does not have the plugin, Tern falls
@@ -73,6 +91,7 @@ Hosts so the remote machine has its own session host.
 | iGPU | `iGPU 9%` | utilization + model | Intel `i915`/`xe` DRM client counters in `/proc/*/fdinfo` | 5 s |
 | RAM | `RAM 23%` | used / total + meter | `/proc/meminfo` (`MemTotal`, `MemAvailable`) | 2 s |
 | Disk | `Disk 26%` | used / total + meter | `df -Pk /` (root filesystem) | 30 s |
+| Agents | `0 blocked · 0 working · 1 idle · 0 done` | total and per-status counts | Tern `cx.agents:list()`, agents with program `omp` | live events |
 
 GPU behavior:
 
@@ -100,3 +119,9 @@ GPU behavior:
   The first iGPU reading appears after one 5 s sampling interval.
 - Disk usage is for `/` only.
 - Refresh intervals and the disk path are currently fixed in `host.luau`.
+- **Agents** currently covers only agents whose program is `omp`; other agent
+  programs are ignored.
+- Tern's `waiting_input` state is counted as **Blocked**, `working` as
+  **Working**, and `idle` as **Idle**. `agent_finished` with result `done`
+  counts as **Done** until the pane is focused or the agent starts working
+  again. Exited agents are not counted; other states group under `unknown`.
