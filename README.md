@@ -4,7 +4,7 @@ A Tern widget showing CPU, GPU, RAM and disk usage of the machine the focused
 session runs on.
 
 ```
-thinkpad · CPU 4% · GPU 0% · RAM 23% · DISK 26%
+thinkpad · CPU 4% · GPU 28% · iGPU 9% · RAM 23% · DISK 26%
 ```
 
 It is a host-half plugin only (`host.luau`): each machine's Tern session daemon
@@ -14,7 +14,9 @@ host's widget when a pane there is focused, and your local host's when a local
 pane is focused.
 
 Hover the widget for a card with hostname, per-metric meters and details (GPU
-model, VRAM, temperature, RAM and disk totals).
+model, VRAM, temperature, RAM and disk totals). On a machine with both an
+integrated Intel GPU and a discrete GPU, the widget shows both: `GPU` for the
+discrete one and `iGPU` for Intel.
 
 ## Install
 
@@ -48,10 +50,13 @@ the bar's placement.
 | --- | --- | --- |
 | CPU | `/proc/stat` delta, all cores | 2 s |
 | GPU | `nvidia-smi` (NVIDIA), else `gpu_busy_percent` + VRAM sysfs (AMD amdgpu) | 5 s |
+| iGPU | Intel `i915`/`xe` DRM client counters from `/proc/*/fdinfo` | 5 s |
 | RAM | `/proc/meminfo` (`MemTotal`, `MemAvailable`) | 2 s |
 | Disk | `df -Pk /` (uses the root filesystem) | 30 s |
 
 Linux is required for CPU and RAM (`/proc`). On a machine with no supported
-GPU the widget shows `GPU —` and the card says `n/a`.
+GPU the widget shows `GPU —` and the card says `n/a`. The Intel iGPU reports
+utilization only (no VRAM, temperature or power), and works without
+`CAP_PERFMON` because it reads DRM fdinfo instead of the i915 PMU.
 
 The widget tints amber at 80% and red at 95% when any metric reaches it.

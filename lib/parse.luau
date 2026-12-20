@@ -132,6 +132,34 @@ function M.parse_nvidia(text)
 	return out
 end
 
+--- Parse `<client> <busy-ns>` lines emitted by the Intel DRM fdinfo snapshot.
+function M.parse_intel_clients(text)
+	local clients = {}
+	for id, ns in string.gmatch(text or "", "(%S+)%s+(%d+)") do
+		local value = tonumber(ns)
+		if value ~= nil then
+			clients[id] = value
+		end
+	end
+	return clients
+end
+
+--- Intel iGPU busy percentage between two client-busy snapshots. New clients
+--- have no baseline and are skipped; clients that exited are ignored.
+function M.intel_percent(prev, cur, elapsed_ms)
+	if prev == nil or cur == nil or elapsed_ms <= 0 then
+		return nil
+	end
+	local busy = 0
+	for id, ns in pairs(cur) do
+		local before = prev[id]
+		if before ~= nil and ns > before then
+			busy = busy + (ns - before)
+		end
+	end
+	return M.clamp(100 * busy / (elapsed_ms * 1000000), 0, 100)
+end
+
 --- Percent text with no decimal: `51%`, or a dash when there is no sample.
 function M.percent(value)
 	if value == nil then

@@ -15,6 +15,37 @@ local NVIDIA_QUERY = "--query-gpu=name,utilization.gpu,memory.used,memory.total,
 local NVIDIA_FORMAT = "--format=csv,noheader,nounits"
 local NVIDIA_BINS = { "nvidia-smi", "/usr/bin/nvidia-smi", "/usr/local/bin/nvidia-smi" }
 
+local INTEL_NAME = "Intel Graphics"
+-- One client's engine counters appear on every DRM fd shared with it, so take
+-- the max total per client to avoid multiplying its busy time.
+local INTEL_SNAPSHOT = [==[
+find /proc/[0-9]*/fd -maxdepth 1 -lname "$1" -printf '%p\n' 2>/dev/null |
+sed 's#^/proc/\([0-9]*\)/fd/\([0-9]*\)$#/proc/\1/fdinfo/\2#' |
+xargs -r awk '
+function flush(   k, t) {
+	if (cid == "") return
+	t = 0
+	for (k in eng) t += eng[k]
+	key = pid ":" cid
+	if (!(key in best) || t > best[key]) best[key] = t
+	delete eng
+	cid = ""
+}
+FNR == 1 { flush(); split(FILENAME, parts, "/"); pid = parts[3] }
+/^drm-client-id:[[:space:]]/ { cid = $2; next }
+/^drm-engine-[a-z0-9-]+:/ {
+	if ($1 ~ /capacity/) next
+	name = $1
+	sub(/:$/, "", name)
+	eng[name] = $2 + 0
+}
+END {
+	flush()
+	for (k in best) print k, best[k]
+}
+'
+]==]
+
 type CpuSample = { busy: number, total: number }
 type Gpu = {
 	name: string,
@@ -34,12 +65,18 @@ local disk_pct: number? = nil
 local disk_used: number? = nil
 local disk_total: number? = nil
 local gpus: { Gpu } = {}
+local intel_render_node: string? = nil
+local intel_gpu: Gpu? = nil
+local intel_prev: { [string]: number }? = nil
+local intel_prev_ms: number? = nil
+local intel_busy = false
 
 -- "detect": no kind yet; "nvidia"/"amdgpu": sampling it; "none": no supported GPU.
 local gpu_kind = "detect"
 local gpu_busy = false
 local disk_busy = false
 local last_gpu = 0
+local last_intel = 0
 local last_disk = 0
 
 local function read_text(path: string, max_bytes: number?): string?
@@ -217,17 +254,62 @@ local function sample_gpu()
 	end)
 end
 
-local function primary_gpu(): Gpu?
-	local best: Gpu? = nil
-	for _, gpu in gpus do
-		if best == nil then
-			best = gpu
-		else
-			local a = gpu.util or -1
-			local b = best.util or -1
-			if a > b then
-				best = gpu
+local function detect_intel_gpu(): string?
+	local ok, entries = pcall(tern.fs.list, "/sys/class/drm")
+	if not ok then
+		return nil
+	end
+	for _, entry in entries do
+		if string.match(entry, "^renderD%d+$") ~= nil then
+			local uevent = read_text("/sys/class/drm/" .. entry .. "/device/uevent", 4096)
+			if uevent ~= nil
+				and (string.find(uevent, "DRIVER=i915", 1, true) ~= nil
+					or string.find(uevent, "DRIVER=xe", 1, true) ~= nil)
+			then
+				return "/dev/dri/" .. entry
 			end
+		end
+	end
+	return nil
+end
+
+local function sample_intel()
+	if intel_render_node == nil or intel_busy then
+		return
+	end
+	intel_busy = true
+	local started = pcall(
+		tern.process.run,
+		{ "/bin/sh", "-c", INTEL_SNAPSHOT, "sh", intel_render_node },
+		{ timeout_ms = 1500 },
+		function(res)
+			intel_busy = false
+			if res.status ~= 0 or res.timed_out then
+				return
+			end
+			local cur = parse.parse_intel_clients(res.stdout)
+			local now = tern.now()
+			if intel_prev ~= nil and intel_prev_ms ~= nil then
+				local util = parse.intel_percent(intel_prev, cur, now - intel_prev_ms)
+				if util ~= nil and intel_gpu ~= nil then
+					intel_gpu.util = util
+					tern.chrome.refresh()
+				end
+			end
+			intel_prev = cur
+			intel_prev_ms = now
+		end
+	)
+	if not started then
+		intel_busy = false
+	end
+end
+
+local function max_util(list: { Gpu }): number?
+	local best: number? = nil
+	for _, gpu in list do
+		if gpu.util ~= nil and (best == nil or gpu.util > best) then
+			best = gpu.util
 		end
 	end
 	return best
@@ -285,7 +367,7 @@ local function build_rows(): { any }
 		meter = fraction(cpu),
 		tone = level(cpu),
 	})
-	if #gpus == 0 then
+	if #gpus == 0 and intel_gpu == nil then
 		table.insert(rows, {
 			id = "gpu",
 			label = "GPU",
@@ -300,6 +382,16 @@ local function build_rows(): { any }
 				text = gpu_text(gpu),
 				meter = fraction(gpu.util),
 				tone = level(gpu.util),
+			})
+		end
+		if intel_gpu ~= nil then
+			local only_gpu = #gpus == 0
+			table.insert(rows, {
+				id = if only_gpu then "gpu" else "igpu",
+				label = if only_gpu then "GPU" else "iGPU",
+				text = gpu_text(intel_gpu),
+				meter = fraction(intel_gpu.util),
+				tone = level(intel_gpu.util),
 			})
 		end
 	end
@@ -321,16 +413,24 @@ local function build_rows(): { any }
 end
 
 local function build_view(): any?
-	local gpu = primary_gpu()
-	local gpu_util: number? = nil
-	if gpu ~= nil then
-		gpu_util = gpu.util
+	local discrete_util = max_util(gpus)
+	local intel_util: number? = nil
+	if intel_gpu ~= nil then
+		intel_util = intel_gpu.util
 	end
-	if cpu == nil and gpu_util == nil and ram_pct == nil and disk_pct == nil then
+	if cpu == nil and ram_pct == nil and disk_pct == nil and #gpus == 0 and intel_gpu == nil then
 		return nil
 	end
+	local gpu_metric = "GPU " .. parse.percent(discrete_util)
+	if intel_gpu ~= nil then
+		if #gpus > 0 then
+			gpu_metric = "GPU " .. parse.percent(discrete_util) .. " · iGPU " .. parse.percent(intel_util)
+		else
+			gpu_metric = "GPU " .. parse.percent(intel_util)
+		end
+	end
 	local metrics = "CPU " .. parse.percent(cpu)
-		.. " · GPU " .. parse.percent(gpu_util)
+		.. " · " .. gpu_metric
 		.. " · RAM " .. parse.percent(ram_pct)
 		.. " · DISK " .. parse.percent(disk_pct)
 	local text = metrics
@@ -344,7 +444,8 @@ local function build_view(): any?
 		end
 	end
 	consider(cpu)
-	consider(gpu_util)
+	consider(discrete_util)
+	consider(intel_util)
 	consider(ram_pct)
 	consider(disk_pct)
 	return {
@@ -374,6 +475,10 @@ local function tick()
 		last_gpu = now
 		sample_gpu()
 	end
+	if now - last_intel >= GPU_MS and not intel_busy then
+		last_intel = now
+		sample_intel()
+	end
 	if now - last_disk >= DISK_MS and not disk_busy then
 		last_disk = now
 		sample_disk()
@@ -385,9 +490,21 @@ end
 sample_host()
 sample_ram()
 prev_cpu = read_cpu()
+intel_render_node = detect_intel_gpu()
+if intel_render_node ~= nil then
+	intel_gpu = {
+		name = INTEL_NAME,
+		util = nil,
+		mem_used = nil,
+		mem_total = nil,
+		temp = nil,
+	}
+end
 sample_gpu()
+sample_intel()
 sample_disk()
 local started = tern.now()
 last_gpu = started
+last_intel = started
 last_disk = started
 tern.timer(1000, tick)
