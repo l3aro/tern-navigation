@@ -1,62 +1,102 @@
 # host-stats
 
-A Tern widget showing CPU, GPU, RAM and disk usage of the machine the focused
-session runs on.
+A small [Tern](https://stencil.so/tern) widget that shows the CPU, GPU, RAM and
+disk usage of the machine a session is running on.
 
 ```
 thinkpad · CPU 4% · GPU 28% · iGPU 9% · RAM 23% · DISK 26%
 ```
 
-It is a host-half plugin only (`host.luau`): each machine's Tern session daemon
-measures its own `/proc`, sysfs and `nvidia-smi`, and offers the widget to every
-window attached to that host. A window attached to a remote host shows that
-host's widget when a pane there is focused, and your local host's when a local
-pane is focused.
-
-Hover the widget for a card with hostname, per-metric meters and details (GPU
-model, VRAM, temperature, RAM and disk totals). On a machine with both an
-integrated Intel GPU and a discrete GPU, the widget shows both: `GPU` for the
-discrete one and `iGPU` for Intel.
+- Hostname prefix (clipped to 20 characters) so local and remote sessions are
+  easy to tell apart.
+- One line in the widget bar; hover it for a card with per-metric meters and
+  details (GPU model, VRAM, temperature, RAM and disk totals).
+- Host-half plugin only: it follows Tern's host of the focused pane, so a
+  remote session shows the remote machine's numbers instead of the local one.
+- Amber at 80% and red at 95% when any metric reaches it.
 
 ## Install
 
-Install it on **every** machine whose sessions you want stats for:
+Requires a Tern version with host-half widget plugins (developed and tested on
+Tern 0.9.61) on Linux.
 
 ```sh
 tern plugin install github.com/l3aro/tern-stats
-# or from a local checkout:
+```
+
+For a local checkout:
+
+```sh
 tern plugin install /path/to/tern-stats
 ```
 
-For development, link the checkout so edits reload on save:
+After installing, place the widget from the palette: **Edit widgets… → Host
+stats** (also available in Settings › Appearance). A plugin only offers a
+widget; Tern keeps the bar's placement.
+
+For plugin development, link the checkout instead so edits reload on save:
 
 ```sh
 tern plugin link ~/Projects/l3aro/tern-stats
+tern plugin list                  # should show host-stats ready
+tern plugin reload host-stats
 ```
 
-On a remote host, run `tern plugin install` in a Tern pane on that host (or
-copy the checkout there and install it the same way). The remote daemon loads
-its own plugins folder. If a host you switch to does not have the plugin, the
-widget bar falls back to the first attached host that offers it, so install it
-on both sides before relying on it for remote sessions.
+## Remote hosts
 
-Place the widget from the palette: **Edit widgets… → Host stats** (or the same
-editor in Settings › Appearance). A plugin can only offer a widget; Tern keeps
-the bar's placement.
+The plugin is a host-half plugin (`host.luau`). Each machine's Tern session
+daemon samples its own `/proc`, `/sys`, `nvidia-smi` and DRM fdinfo, then
+offers the widget to every window attached to that host. When a host offers a
+widget, a window shows the version from the host of its focused pane, so
+switching to a session on another host switches the numbers.
 
-## What it reads
+Install the plugin on **every** machine whose sessions you want stats for:
 
-| Metric | Source | Refresh |
-| --- | --- | --- |
-| CPU | `/proc/stat` delta, all cores | 2 s |
-| GPU | `nvidia-smi` (NVIDIA), else `gpu_busy_percent` + VRAM sysfs (AMD amdgpu) | 5 s |
-| iGPU | Intel `i915`/`xe` DRM client counters from `/proc/*/fdinfo` | 5 s |
-| RAM | `/proc/meminfo` (`MemTotal`, `MemAvailable`) | 2 s |
-| Disk | `df -Pk /` (uses the root filesystem) | 30 s |
+- on the local machine, for local sessions;
+- on each remote host, in a Tern pane on that host, so its daemon loads it.
 
-Linux is required for CPU and RAM (`/proc`). On a machine with no supported
-GPU the widget shows `GPU —` and the card says `n/a`. The Intel iGPU reports
-utilization only (no VRAM, temperature or power), and works without
-`CAP_PERFMON` because it reads DRM fdinfo instead of the i915 PMU.
+The remote daemon loads plugins from that machine's plugins folder, not the
+local window's. If a host you switch to does not have the plugin, Tern falls
+back to the first attached host that offers the widget, which can show the
+wrong machine's numbers — install it on both sides.
 
-The widget tints amber at 80% and red at 95% when any metric reaches it.
+Note that stats follow the **Tern host of the pane**, not the target of an
+`ssh` command typed inside a local pane. For per-host stats, use Tern Remote
+Hosts so the remote machine has its own session host.
+
+## What it shows
+
+| Metric | Widget | Hover card | Source | Refresh |
+| --- | --- | --- | --- | --- |
+| CPU | `CPU 4%` | percent + meter | `/proc/stat` delta, all cores | 2 s |
+| GPU | `GPU 28%` | model, utilization, VRAM, temperature | `nvidia-smi` (NVIDIA), else `gpu_busy_percent` + VRAM sysfs (AMD amdgpu) | 5 s |
+| iGPU | `iGPU 9%` | utilization + model | Intel `i915`/`xe` DRM client counters in `/proc/*/fdinfo` | 5 s |
+| RAM | `RAM 23%` | used / total + meter | `/proc/meminfo` (`MemTotal`, `MemAvailable`) | 2 s |
+| Disk | `DISK 26%` | used / total + meter | `df -Pk /` (root filesystem) | 30 s |
+
+GPU behavior:
+
+- `GPU` is the discrete GPU (NVIDIA, or AMD amdgpu). If several NVIDIA or
+  several AMD GPUs are present, the card lists each one and the widget shows
+  the highest utilization.
+- If there is no discrete GPU but an Intel GPU is detected, Intel is shown as
+  `GPU` instead of `iGPU`.
+- With both an Intel iGPU and a discrete GPU, the widget shows both
+  (`GPU 28% · iGPU 9%`).
+- With no supported GPU, the widget shows `GPU —` and the card says `n/a`.
+
+## Requirements and limitations
+
+- **Linux** is required: CPU and RAM come from `/proc`, disk runs `df`, and GPU
+  detection reads `/sys/class/drm`.
+- **NVIDIA**: `nvidia-smi` in `PATH`, `/usr/bin/nvidia-smi` or
+  `/usr/local/bin/nvidia-smi`.
+- **AMD**: amdgpu sysfs (`gpu_busy_percent` and VRAM nodes).
+- **Intel iGPU**: `i915` or `xe` driver with a DRM render node. Sampling runs a
+  small `/bin/sh` + `find`/`sed`/`xargs`/`awk` snapshot of DRM clients every
+  5 s. It does not need `intel_gpu_top` or `CAP_PERFMON` (unlike PMU-based
+  tools).
+- The Intel iGPU reports utilization only — no VRAM, temperature or power.
+  The first iGPU reading appears after one 5 s sampling interval.
+- Disk usage is for `/` only.
+- Refresh intervals and the disk path are currently fixed in `host.luau`.
