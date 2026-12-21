@@ -1,5 +1,0 @@
-Host omarchy
-    HostName 100.96.204.45
-    User l3aro
-    ServerAliveInterval 30
-    ServerAliveCountMax 3

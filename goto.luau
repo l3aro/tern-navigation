@@ -385,7 +385,7 @@ local function draw(root: any, data: any)
 				group_entries[#group_entries + 1] = visible[j]
 				j += 1
 			end
-			local group = kit.el(body, "s" .. tostring(first.session or "none") .. ":" .. tostring(i), "div", {
+			local group = kit.el(body, "s" .. tostring(first.session or "none"), "div", {
 				class = "goto-group-wrap",
 			})
 			local gh = kit.el(group, "head", "div", { class = "goto-group" })
@@ -407,10 +407,18 @@ local function draw(root: any, data: any)
 			for _, entry in ipairs(group_entries) do
 				local id = entry.id
 				local is_sel = id == st.sel
+				local row_class = "goto-row"
+				if is_sel then
+					row_class ..= " sel"
+				end
+				if entry.focused then
+					row_class ..= " foc"
+				end
 				local row_node = kit.el(group, "p" .. id, "div", {
-					class = if is_sel then "goto-row sel" else "goto-row",
+					class = row_class,
 					role = "option",
 					["aria-selected"] = if is_sel then "true" else "false",
+					["aria-current"] = if entry.focused then "true" else nil,
 					["data-status"] = entry.status or "none",
 					tabindex = "-1",
 					on = {
@@ -444,6 +452,12 @@ local function draw(root: any, data: any)
 			selected_entry.tab_label,
 			selected_entry.kind_label
 		)
+		if selected_entry.focused then
+			where ..= " · focused"
+		end
+		if selected_entry.busy then
+			where ..= " · busy"
+		end
 		kit.el(detail, "where", "span", { class = "goto-where", text = where, title = where })
 		if selected_entry.status_label and selected_entry.status_label ~= "" then
 			kit.el(detail, "state", "span", { class = "goto-foot-status", text = selected_entry.status_label })

@@ -178,6 +178,7 @@ function M.build(opts)
 		}
 		items[#items + 1] = {
 			rank = rank,
+			has_tab = tab ~= nil,
 			tab_position = tab_position,
 			pane = pane.pane,
 			entry = entry,
@@ -187,6 +188,9 @@ function M.build(opts)
 	table.sort(items, function(a, b)
 		if a.rank ~= b.rank then
 			return a.rank < b.rank
+		end
+		if a.has_tab ~= b.has_tab then
+			return a.has_tab
 		end
 		if a.tab_position ~= b.tab_position then
 			return a.tab_position < b.tab_position

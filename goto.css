@@ -271,6 +271,16 @@
 	box-shadow: none;
 }
 
+.goto-row[data-status='unknown'] .goto-dot {
+	background: var(--warn, #f5a524);
+	box-shadow: none;
+	opacity: 0.6;
+}
+
+.goto-row.foc .goto-label {
+	font-weight: 600;
+}
+
 .goto-label {
 	flex: 1;
 	min-width: 0;
@@ -311,6 +321,10 @@
 
 .goto-row[data-status='done'] .goto-status {
 	color: var(--ok-ink, var(--ok, #3ecf8e));
+}
+
+.goto-row[data-status='unknown'] .goto-status {
+	color: var(--warn-ink, var(--warn, #f5a524));
 }
 
 .goto-tab {

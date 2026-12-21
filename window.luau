@@ -50,17 +50,29 @@ local function default_agent_kind(cx: any): any
 	return "omp"
 end
 
-local function build_goto(cx: any): any
+local function scan_agents(cx: any): ({ any }, { [number]: boolean })
+	local list = cx.agents:list()
 	local default_kind = default_agent_kind(cx)
-	local agent_info: { [number]: { kind: string, status: string } } = {}
-	for _, agent in cx.agents:list() do
+	local rows: { any } = {}
+	local present: { [number]: boolean } = {}
+	for _, agent in list do
 		local kind = agents.classify(agent, default_kind)
 		if kind ~= nil then
-			local status = agents.status(agent, done_panes[agent.pane] == true)
-			if status == "blocked" or status == "working" or status == "idle" or status == "done" then
-				agent_info[agent.pane] = { kind = kind, status = status }
+			local pane = agent.pane
+			present[pane] = true
+			local status = agents.status(agent, done_panes[pane] == true)
+			if status ~= nil then
+				rows[#rows + 1] = { pane = pane, kind = kind, status = status }
 			end
 		end
+	end
+	return rows, present
+end
+
+local function build_goto(cx: any, rows: { any }): any
+	local agent_info: { [number]: { kind: string, status: string } } = {}
+	for _, row in ipairs(rows) do
+		agent_info[row.pane] = { kind = row.kind, status = row.status }
 	end
 	local hosts: { [number]: any } = {}
 	for _, host in cx.hosts:list() do
@@ -78,37 +90,35 @@ local function build_goto(cx: any): any
 	})
 end
 
-local function goto_update(cx: any)
+local function update_goto(cx: any, rows: { any })
 	if not goto_open then
 		return
 	end
-	local built = build_goto(cx)
+	local built = build_goto(cx, rows)
 	goto_index = built.index
 	tern.ui.update("goto", built.model)
 end
 
+local function goto_update(cx: any)
+	if not goto_open then
+		return
+	end
+	local rows = scan_agents(cx)
+	update_goto(cx, rows)
+end
+
 local function refresh(cx: any)
-	local list = cx.agents:list()
-	local default_kind = default_agent_kind(cx)
+	local rows, present = scan_agents(cx)
 	local next_counts = zero_counts()
-	local present: { [number]: boolean } = {}
-	for _, agent in list do
-		local kind = agents.classify(agent, default_kind)
-		if kind ~= nil then
-			local pane = agent.pane
-			present[pane] = true
-			local status = agents.status(agent, done_panes[pane] == true)
-			if status ~= nil then
-				next_counts[status] += 1
-				next_counts.total += 1
-				if kind == "omp" then
-					next_counts.omp += 1
-				elseif kind == "claude" then
-					next_counts.claude += 1
-				elseif kind == "codex" then
-					next_counts.codex += 1
-				end
-			end
+	for _, row in ipairs(rows) do
+		next_counts[row.status] += 1
+		next_counts.total += 1
+		if row.kind == "omp" then
+			next_counts.omp += 1
+		elseif row.kind == "claude" then
+			next_counts.claude += 1
+		elseif row.kind == "codex" then
+			next_counts.codex += 1
 		end
 	end
 	for pane in pairs(done_panes) do
@@ -121,7 +131,7 @@ local function refresh(cx: any)
 		have_counts = true
 		tern.chrome.refresh()
 	end
-	goto_update(cx)
+	update_goto(cx, rows)
 end
 
 local function widget_icon(c: Counts): string
@@ -237,20 +247,24 @@ tern.timer(0, function(cx)
 end)
 
 local function activate_target(cx: any, target: any)
+	local exists = false
+	for _, pane in ipairs(cx.session:panes()) do
+		if pane.pane == target.pane then
+			exists = true
+			break
+		end
+	end
+	if not exists then
+		return
+	end
 	if target.session ~= nil then
 		local current = cx.sessions:current()
 		if current == nil or current.id ~= target.session then
 			cx.sessions:switch(target.session)
 		end
 	end
-	if target.parked then
-		local ok = cx.layout:unpark(target.pane)
-		if ok then
-			cx.layout:focus(target.pane)
-		end
-	else
-		cx.layout:focus(target.pane)
-	end
+	-- focus() also takes a parked pane out of its session's deck.
+	cx.layout:focus(target.pane)
 	done_panes[target.pane] = nil
 end
 
@@ -273,7 +287,8 @@ tern.command({
 			close_goto()
 			return
 		end
-		local built = build_goto(cx)
+		local rows = scan_agents(cx)
+		local built = build_goto(cx, rows)
 		goto_index = built.index
 		tern.ui.mount("goto", {
 			ui = "goto",

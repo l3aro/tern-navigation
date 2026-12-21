@@ -9,11 +9,10 @@ modal.
 ```
 
 - **Agents** widget: blocked, working, idle and done counts across omp, Claude
-  and Codex agents in the window's sessions, local and remote, kept at the
-  right edge of the widget bar. Only statuses with at least one agent are
-  shown (`1 working · 4 idle`), and the widget hides when no agents are
-  present. It updates from Tern's agent events. Click it to open **Go to
-  pane**, the same action as `Alt+G`.
+  and Codex agents in the window's sessions, local and remote. Only statuses
+  with at least one agent are shown (`1 working · 4 idle`), and the widget
+  hides when no agents are present. It updates from Tern's agent events. Click
+  it to open **Go to pane**, the same action as `Alt+G`.
 - **Go to pane…** (`Alt+G`, or the command palette) opens a modal listing
   every pane in all sessions, local and remote, grouped by session with the
   pane's tab and agent status. `/` searches titles, sessions, tabs and
@@ -93,11 +92,20 @@ the remote host. Install it on the machine showing the window only.
   wrappers. Other agent programs are ignored.
 - **Go to pane** uses the same agent classification for its status column
   and `b`/`w`/`i`/`d` filters; panes without one of those agents appear under
-  **All** (`a`).
+  **All** (`a`). Agents in an `unknown` state are listed with that status
+  under **All**.
 - Tern's `waiting_input` state is counted as **Blocked**, `working` as
   **Working**, and `idle` as **Idle**. `agent_finished` with result `done`
   counts as **Done** until the pane is focused or the agent starts working
   again. Exited agents are not counted; other states group under `unknown`.
+
+## Tests
+
+The pure snapshot helpers in `lib/` run under stock Lua 5.4:
+
+```sh
+lua tests/run.lua
+```
 
 ## Migration from host-stats
 
