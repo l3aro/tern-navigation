@@ -181,7 +181,7 @@ local function move(ui: any, delta: number)
 	if idx == nil then
 		idx = if delta > 0 then 1 else #visible
 	else
-		idx = math.clamp(idx + delta, 1, #visible)
+		idx = (((idx - 1) + delta) % #visible) + 1
 	end
 	local target = visible[idx]
 	if target.id ~= st.sel then
