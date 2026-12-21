@@ -40,7 +40,7 @@ Panes without an omp, Claude or Codex agent show their program, `shell` or block
 | `↑` `↓` / `j` `k` | Move between panes |
 | `←` `→` / `h` `l` | Jump between sessions |
 | `Enter` | Focus the pane (switches session and unparks it if needed) |
-| `Esc` | Close the modal |
+| `Esc` | Clear the search, then close the modal |
 
 ## Install
 
@@ -76,19 +76,20 @@ lua tests/run.lua
 
 ## Remote hosts
 
-Both the widget and the modal run in the window half (`window.luau`) on the machine showing the window. They read `cx.agents:list()` and the session, tab, pane and host lists across the window's sessions, local and remote, so remote panes appear with their agent status without installing the plugin on the remote host. Install it on the machine showing the window only.
+The plugin has only a window half (`window.luau`) and a UI bundle (`goto.luau`, `goto.css`): no host half, so install it on the machine showing the window only.
+
+Both the widget and the modal read `cx.agents:list()`, `cx.sessions:list()`, `cx.session:tabs()`, `cx.session:panes()` and `cx.hosts:list()` from the window. Those lists span local and attached remote sessions, so:
+
+- remote agents count toward the **Agents** widget, and
+- remote panes appear in **Go to pane** grouped under their session, with the host name shown next to the session name.
 
 ## Requirements and limitations
 
 - **Window half only**: no host half, no background samplers or processes. The plugin is available in every Tern window that loads it, on Linux and Windows.
-- **Agent coverage**: **Agents** covers omp, Claude and Codex: Tern agent blocks (including ACP chats) and shells running them. On Windows, `.exe`, `.cmd`, `.bat`, `.com` and `.ps1` suffixes are recognized, along with PowerShell `-Command`/`-c`/`pwsh`, `cmd /c`/`/k`, `&` and `call` launchers, and the npm/npx/pnpm/yarn wrappers. Other agent programs are ignored.
+- **Agent coverage**: **Agents** recognizes omp, Claude (`claude`, `claude-code` and ACP variants) and Codex (`codex`, `codex-acp`). Classification covers Tern agent blocks (ACP chats, plus default blocks using the configured `agents.agent_command`, falling back to `omp` when unset) and shell command lines that launch those agents. Executable suffixes (`.exe`, `.cmd`, `.bat`, `.com`, `.ps1`) are stripped before matching; shell command flags (`-c`, `-Command`, `/c`, `/k`), wrappers (`env`, `sudo`, `nohup`, `timeout`, `&`, `call`, `npx`/`bunx`/`pnpm`/`yarn`/`npm`, `node`/`bun`/`deno`) and `tern … acp` invocations are followed. Other agent programs are ignored rather than counted.
 - **Status mapping**:
-  - Tern's `waiting_input` counts as **Blocked**.
-  - `working` counts as **Working**; `idle` as **Idle**.
-  - `agent_finished` with result `done` counts as **Done** until the pane is focused or the agent starts working again.
-  - Exited agents are not counted; other states group as **unknown** and appear under **All** only.
-- **Go to pane** uses the same agent classification for its status column and `b`/`w`/`i`/`d` filters; panes without one of those agents appear under **All** (`a`).
-
-## Migration from host-stats
-
-This plugin was previously `host-stats`; host CPU/GPU/RAM/disk sampling was removed in favour of Tern's built-in widgets. The widget id is now `tern-navigation/agents` and the click/command action is `plugin.tern-navigation.goto`; re-add the widget and update any custom keybind that named `plugin.host-stats.goto`.
+  - `waiting_input` counts as **Blocked**; `working` as **Working**; `idle` as **Idle**.
+  - `agent_finished` with result `done` turns an idle agent into **Done** until the pane is focused or the agent reports `working`, `waiting_input` or `exited`.
+  - Agents with `alive == false` or state `exited` are not counted.
+  - Any other state counts as **unknown**: it appears as `N unknown` in the widget and as `unknown` in **Go to pane**, but only under the **All** filter.
+- **Go to pane scope**: every pane of every session (local and remote) is listed and grouped by session. The kind column shows the agent kind when recognized, else the program name, else the pane kind (falling back to `pane`); the status column shows the agent status, `shell` for terminal panes without a recognized agent, or nothing. The `b`/`w`/`i`/`d` filters match only recognized agent statuses, so unknown-status agents and non-agent panes appear only under **All** (`a`).
