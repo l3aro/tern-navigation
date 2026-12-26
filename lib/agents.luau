@@ -496,6 +496,12 @@ function M.classify(agent, default_kind)
 			explicit_other = true
 		end
 	end
+	-- omp reports its session file itself, so it identifies an omp agent even
+	-- when a shell prompt hook makes program/running read as another token
+	-- (for example Omarchy's PS0 _omarchy_set_title). Other agents have none.
+	if type(agent.omp_session_file) == "string" and agent.omp_session_file ~= "" then
+		return "omp"
+	end
 	if explicit_other then
 		return nil
 	end

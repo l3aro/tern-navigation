@@ -106,6 +106,29 @@ test("classify agent records", function()
 	eq(agents.classify({ pane = 1, kind = "agent", program = "myagent", model = "x" }, "omp"), nil, "unknown program")
 	eq(agents.classify({ pane = 1, program = "/bin/bash", running = { line = "cd /x && claude" } }, "omp"), "claude", "running line")
 	eq(agents.classify({ pane = 1, program = "copilot" }, "omp"), nil, "known other agent")
+	eq(
+		agents.classify({
+			pane = 1,
+			kind = "agent",
+			program = "_omarchy_set_title",
+			running = { line = "_omarchy_set_title" },
+			omp_session_file = "/home/me/.omp/agent/sessions/x.jsonl",
+			model = "gpt",
+		}, "omp"),
+		"omp",
+		"omp session file beats shell hook noise"
+	)
+	eq(
+		agents.classify({
+			pane = 1,
+			kind = "agent",
+			program = "/bin/bash",
+			running = { line = "_omarchy_set_title" },
+			omp_session_file = "/home/me/.omp/agent/sessions/x.jsonl",
+		}, false),
+		"omp",
+		"omp session file keeps omp with unsupported default"
+	)
 end)
 
 test("agent status buckets", function()
